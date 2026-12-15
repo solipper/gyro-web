@@ -613,7 +613,7 @@
       <span>→</span>
     </button>
 
-    <div class="foot-status" id="main_foot">CH3 GAIN: 0% · YAW: 0.0 °/s</div>
+    <div class="foot-status" id="main_foot">OFFLINE · YAW: —</div>
   </div>
 
   <!-- ==================== VIEW 2: SEPARATE EPA & SETUP PAGE ==================== -->
@@ -646,7 +646,7 @@
         </div>
         <div class="mini-tile">
           <div class="mini-lbl">Yaw Rate (Z)</div>
-          <div class="mini-num" id="val_gyro">0.0 °/s</div>
+          <div class="mini-num" id="val_gyro">—</div>
         </div>
       </div>
     </div>
@@ -1012,6 +1012,8 @@ function onDisconnected() {
   document.getElementById('ble_id_label').innerText = 'TAP TO CONNECT BLE';
   document.getElementById('epa_sensor_badge').innerText = 'OFFLINE';
   document.getElementById('epa_sensor_badge').style.color = 'var(--text-dim)';
+  document.getElementById('main_foot').innerText = 'OFFLINE · YAW: —';
+  document.getElementById('val_gyro').innerText = '—';
   showToast('DISCONNECTED');
 }
 
@@ -1021,13 +1023,15 @@ function onStatusNotify(event) {
     lastTelem = d;
     const gainPct = Math.round((d.gain || 0) * 100);
     const ch3Tag  = (gainPct === 0) ? 'OFF' : (d.avcs ? 'AVCS' : 'NORM');
+    const status = d.fault ? 'I2C FAULT' : (d.state || 'BMI160 OK');
+    const yaw = !d.fault && (!d.state || d.state === 'READY') ? `${d.gyro.toFixed(1)} °/s` : '—';
     document.getElementById('main_foot').innerText =
-      `CH3: ${gainPct}% [${ch3Tag}] · YAW: ${d.gyro.toFixed(1)} °/s` + (d.fault ? ' · I2C FAULT' : '');
+      `${status} · CH3: ${gainPct}% [${ch3Tag}] · YAW: ${yaw}`;
 
     document.getElementById('val_ch1').innerText   = d.ch1 + ' µs';
     document.getElementById('val_servo').innerText = d.servo + ' µs';
     document.getElementById('val_gain').innerText  = `${gainPct}% (${ch3Tag})`;
-    document.getElementById('val_gyro').innerText  = d.gyro.toFixed(1) + ' °/s';
+    document.getElementById('val_gyro').innerText  = yaw;
     document.getElementById('epa_ch3_txt').innerText = `CH3: ${gainPct}% ${ch3Tag}`;
 
     const pctCh1   = ((d.ch1 - 1000) / 1000) * 100;
@@ -1037,16 +1041,13 @@ function onStatusNotify(event) {
 
     const badge = document.getElementById('epa_sensor_badge');
     const bleDot = document.getElementById('ble_dot');
-    if (d.fault) {
-      badge.innerText = 'I2C FAULT';
-      badge.style.color = 'var(--red)';
-      bleDot.className = 'dot fault';
-    } else {
-      badge.innerText = 'BMI160 OK';
-      badge.style.color = 'var(--accent-green)';
-      bleDot.className = 'dot on';
-    }
-  } catch (e) {}
+    badge.innerText = status;
+    badge.style.color = d.fault || status === 'RC LOST' ? 'var(--red)' :
+      status === 'READY' || !d.state ? 'var(--accent-green)' : '#f59e0b';
+    bleDot.className = d.fault ? 'dot fault' : 'dot on';
+  } catch (e) {
+    console.warn('Invalid BMI160 telemetry', e);
+  }
 }
 
 function applyConfigJSON(str) {
@@ -1166,7 +1167,7 @@ async function resetTuning() {
 async function calibrateGyro() {
   const res = await sendBLE({ cmd: 'cal' }, true, false);
   if (!res.sent) return;
-  showToast(res.accepted ? 'CALIBRATING... KEEP CAR STILL' : 'REJECTED (CHECK PIN / KEEP STILL)');
+  showToast(res.accepted ? 'ZERO REQUESTED · KEEP CAR STILL' : 'REJECTED (CHECK PIN / KEEP STILL)');
 }
 
 async function changeDevicePin() {
